@@ -36,7 +36,7 @@ jobs:
 
       - name: Clean up
         run: |
-          rm -rf .git
+          rm -rf .git android
           touch .nojekyll
 
       # The build shown under the name on the start page (version.js).

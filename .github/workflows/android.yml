@@ -1,0 +1,142 @@
+# Builds the Android app (android/: app = Pointella, shell = the parts copied from the main project) and puts the APK
+# where a phone can download it:
+#   main     -> release "app" (pointella.apk) and release "packs" (one zip per pack + packs.json, Settings, Packs)
+#   branches -> pre-release "preview-<branch>", replaced on every build of that branch (claude/ is left out of the name)
+#   every build -> release "res": the big files kept out of the APK, each under its SHA-256 (android/tools/upload-res.sh)
+name: Android APK
+
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '**.html'
+      - '**.js'
+      - '**.css'
+      - 'src/**'
+      - 'media/**'
+      - 'packs/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+    inputs:
+      try_update:
+        description: 'On a branch: a preview with a small update already waiting for it (docs/resources.md)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # The runner image comes with the Android SDK (ANDROID_HOME).
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      # Face tracking for "Me" in the overlay menu, bundled so it works offline.
+      # Same version as MEDIAPIPE in src/plugins/facetrack.js.
+      - name: Fetch MediaPipe
+        run: |
+          mkdir -p android/mediapipe && cd android/mediapipe
+          npm pack @mediapipe/tasks-vision@1.3.0 --silent
+          tar xzf mediapipe-tasks-vision-1.3.0.tgz
+          curl -fsSL -o face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+          ls -la package/wasm face_landmarker.task
+
+      # The AI voice filter for Listen: Spleeter's vocals model (Deezer, MIT),
+      # 8-bit ONNX from sherpa-onnx (Apache-2.0), made to take short windows.
+      - name: Fetch AI voice model
+        run: |
+          mkdir -p android/models && cd android/models
+          curl -fsSL -o spleeter.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/sherpa-onnx-spleeter-2stems-int8.tar.bz2
+          tar xjf spleeter.tar.bz2 sherpa-onnx-spleeter-2stems-int8/vocals.int8.onnx
+          pip install --quiet onnx
+          python3 ../tools/free-frames.py sherpa-onnx-spleeter-2stems-int8/vocals.int8.onnx vocals.onnx
+          rm -rf spleeter.tar.bz2 sherpa-onnx-spleeter-2stems-int8
+          ls -la
+
+      # A branch's apps also look for updates in the branch's own preview release (WebSet.newest).
+      - name: Name the preview release
+        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/live'
+        run: |
+          SLUG=$(echo "${GITHUB_REF_NAME#claude/}" | tr -c 'A-Za-z0-9._\n-' '-')
+          echo "POINTELLA_RELEASE=preview-${SLUG}" >> "$GITHUB_ENV"
+          # its number is ahead of main's, so it installs whatever main builds meanwhile; its set is one more
+          if [ "$TRY" = "true" ]; then echo "POINTELLA_AHEAD=20" >> "$GITHUB_ENV"; fi
+        env:
+          TRY: ${{ inputs.try_update }}
+
+      - name: Unit tests (plain Java logic, no phone)
+        run: gradle -p android testDebugUnitTest --no-daemon
+
+      - name: Build APK
+        run: gradle -p android assembleDebug --no-daemon
+
+      # Every file the app's pages load is in the APK (a copy rule once left out
+      # packs/list.js and the floater did not run: android/tools/check-web.mjs).
+      - name: Check the app's pages
+        run: node android/tools/check-web.mjs android/app/build/generated/web/web
+
+      # Add-ons downloaded on their own (packs/, Packs.java): a zip each + the catalog.
+      - name: Build packs
+        run: python3 -I android/tools/build-packs.py packs packs-out
+
+      # What the apps download as code is signed (docs/resources.md, "The key"): each app's pages and scripts as a
+      # set, and the packs' catalog. Without the secret nothing is signed and no set or new pack goes out.
+      - name: Sign the sets and the packs' catalog
+        env:
+          WEB_SIGN_KEY: ${{ secrets.WEB_SIGN_KEY }}
+        run: node android/tools/sign-sets.mjs android/app/build/web-out/web-app.json packs-out/packs.json
+
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk pointella.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pointella
+          path: |
+            pointella.apk
+            packs-out/*
+
+      # The big files kept out of the APKs, before an APK that asks for them is out (docs/resources.md).
+      - name: Put the big files into the release "res"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: android/tools/upload-res.sh android/app/build/res-out
+
+      - name: Publish for download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VC=$((15000 + GITHUB_RUN_NUMBER))
+          if [ "${POINTELLA_AHEAD:-0}" -gt 0 ]; then VC=$((VC + POINTELLA_AHEAD + 1)); fi # the set's
+          WEB_APP=""
+          if [ -f android/app/build/web-out/web-app.json.sig ]; then WEB_APP=$(ls android/app/build/web-out/web-app.*); fi
+          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            TAG=app; TITLE="Pointella"; PRE=""
+            if [ -f packs-out/packs.json.sig ]; then # an app takes only a signed catalog
+              gh release delete packs --cleanup-tag --yes || true
+              gh release create packs packs-out/* --latest=false \
+                --target "$GITHUB_SHA" --title "Pointella packs" \
+                --notes "Built from ${GITHUB_SHA::7}. Add-ons for Pointella: get them in the floater, Settings › Packs. packs.json lists them with each zip's size and SHA-256, which the app checks."
+            fi
+          else
+            TAG="$POINTELLA_RELEASE"; TITLE="Pointella (preview from ${GITHUB_REF_NAME})"; PRE="--prerelease"
+          fi
+          gh release delete "$TAG" --cleanup-tag --yes || true
+          gh release create "$TAG" pointella.apk $WEB_APP $PRE --latest=false \
+            --target "$GITHUB_SHA" --title "$TITLE" \
+            --notes "Built from ${GITHUB_SHA::7}, versionCode ${VC} (Settings › Update in the app reads this). On the phone: download pointella.apk, open it and allow installing from this source. Then open Pointella, tap Start and allow \"display over other apps\"."

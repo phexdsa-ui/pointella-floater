@@ -19,7 +19,7 @@ MIT License: https://opensource.org/license/mit
 
 ## In the Android app (APK)
 
-The APK build (`.github/workflows/android-overlay.yml`) also bundles, for
+The APK build (`.github/workflows/android.yml`) also bundles, for
 Listen's AI voice filter (`VoiceModel.java`):
 
 | What | Version | From | License |

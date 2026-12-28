@@ -9,7 +9,7 @@ It runs in the browser too: **https://phexdsa-ui.github.io/pointella-floater/**
 - `docs/` how it should look and behave
 
 The bigger games, ships and characters live in [pointella](https://github.com/phexdsa-ui/pointella), where this project
-came from (2026-12-28). The Android app is still built there until it has moved.
+came from (2026-12-28). The Android app is built here (`android/`).
 
 Concept and design by Phex, built with AI assistance. Code: MIT ([LICENSE](LICENSE)); names, icons and face art are
 reserved ([NOTICE.md](NOTICE.md)).
