@@ -1,0 +1,22 @@
+# Every script parses and the start page's lists are well formed (tests/check-lists.mjs).
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lists:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Scripts parse, lists well formed
+        run: node tests/check-lists.mjs --self-test

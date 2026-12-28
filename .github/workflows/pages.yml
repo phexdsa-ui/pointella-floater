@@ -1,0 +1,67 @@
+# Publishes the repo as a GitHub Pages site on every push to main.
+# Settings -> Pages -> Source must be "GitHub Actions".
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # A script that doesn't parse (like a stray quote in tests.js) would
+      # publish an empty start page: keep the last good site instead.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Scripts parse, lists well formed
+        run: node tests/check-lists.mjs
+
+      - name: Clean up
+        run: |
+          rm -rf .git
+          touch .nojekyll
+
+      # The build shown under the name on the start page (version.js).
+      - name: Stamp the version
+        run: |
+          printf "export const VERSION = { build: %s, sha: '%s', at: '%s' };\n" \
+            "$GITHUB_RUN_NUMBER" "${GITHUB_SHA::7}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > version.js
+          cat version.js
+
+      # Fresh files (docs/fresh-files.md): every script, module and style URL
+      # gets ?v=<build>, so a new build is a new set of URLs and no browser
+      # mixes cached old files into it. After the version, before the upload.
+      - name: Stamp the files with the build
+        run: node tests/stamp-site.mjs . "$GITHUB_RUN_NUMBER"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      # The deploy looks for the upload at once, and GitHub may not list it yet
+      # ("No artifacts named github-pages", twice on 2026-12-21).
+      - name: Let GitHub list the upload
+        run: sleep 20
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
