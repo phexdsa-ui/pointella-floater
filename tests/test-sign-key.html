@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="../test-errors.js"></script>
+<title>Pointella: the signing key page</title>
+<!-- ui/sign-key.html makes the key the app's small updates are signed with (docs/resources.md, "The key"). The clipboard is a stand-in. -->
+<style>
+  html, body { margin: 0; background: #000; color: #cde; }
+  #out { margin: 8px; font: 11px monospace; white-space: pre-wrap; max-width: calc(100vw - 390px); }
+  #stage { position: fixed; top: 8px; right: 8px; width: 360px; height: 640px; border: 1px solid #345; }
+</style>
+<pre id="out">running…</pre>
+<iframe id="stage" title="the page" src="../ui/sign-key.html"></iframe>
+<script type="module">
+import { createChecks, tap, until, frameErrors } from './test-touch.js';
+const t = createChecks(document.getElementById('out')), { check } = t, frame = document.getElementById('stage');
+const $ = (id) => frame.contentDocument.getElementById(id), copied = [];
+await until(() => $('full'), 10000);
+const win = frame.contentWindow, press = (id) => tap($(id), { win });
+Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value: { writeText: async (s) => { copied.push(s); } } });
+check('nothing to copy before there is a key', $('private').disabled && $('public').disabled);
+await press('make'); await until(() => !$('private').disabled, 5000);
+await press('private'); await until(() => copied.length === 1); await press('public'); await until(() => copied.length === 2);
+const [pem = '', pub = ''] = copied, bytes = (s) => Uint8Array.from(atob(s.replace(/-----[^-]+-----|\s/g, '')), (c) => c.charCodeAt(0));
+check('the secret half is a PEM private key', /^-----BEGIN PRIVATE KEY-----\n[\s\S]+\n-----END PRIVATE KEY-----\n$/.test(pem));
+const kind = { name: 'ECDSA', namedCurve: 'P-256' }, how = { name: 'ECDSA', hash: 'SHA-256' }, data = new TextEncoder().encode('a list');
+const sig = await crypto.subtle.sign(how, await crypto.subtle.importKey('pkcs8', bytes(pem), kind, false, ['sign']), data);
+check('what it signs, the public half confirms', await crypto.subtle.verify(how, await crypto.subtle.importKey('spki', bytes(pub), kind, false, ['verify']), sig, data));
+check('the public half is on the page, the secret one is not', $('pub').textContent === pub && !frame.contentDocument.documentElement.outerHTML.includes(pem.split('\n')[1]));
+check('nothing is kept in the browser', !JSON.stringify({ ...localStorage, ...sessionStorage }).includes(pem.split('\n')[1]));
+check('it leads to this project\'s new secret', $('github').href === 'https://github.com/phexdsa-ui/pointella-floater/settings/secrets/actions/new');
+check('nothing is wider than the phone', frame.contentDocument.documentElement.scrollWidth <= win.innerWidth);
+{ const light = (c) => c.match(/\d+/g).slice(0, 3).reduce((n, v) => n + +v, 0) / 3; const css = win.getComputedStyle(frame.contentDocument.body); check('its text is light on the night ground', light(css.color) > 180, css.color); }
+const e = frameErrors(frame); check('no errors', !e.length, e.join(' | '));
+t.done();
+</script>

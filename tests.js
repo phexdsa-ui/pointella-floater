@@ -41,6 +41,8 @@ export const TABS = [
 export const NEWEST = 3; // how many of the first entries get a "new" tag
 
 export const TESTS = [
+  { file: 'tests/test-sign-key.html', title: 'Signing key', group: 'core',
+    about: 'The page that makes the key small updates are signed with: both halves fit, the secret one is never shown.' },
   { file: 'tests/test-web-set.html', title: 'Pages say they started', group: 'core', about: 'The floater says that they run once their scripts are through. Without that the apps go back to their built-in pages after a small update.', limit: 60000 },
   { file: 'tests/test-fullscreen.html', title: 'Full screen on every page', group: 'core', limit: 240000, about: 'Full screen is a standard feature of every page (docs/ui-patterns.md): each has its key, a tap asks for it, the next one leaves, a no is fine; the start page keeps it from page to page; none in our apps.' },
   { file: 'tests/test-fresh.html', title: 'Fresh files', group: 'core', limit: 60000, about: 'The site always loads the newest files (ui/stamp.js, ui/fresh.js, docs/fresh-files.md): the Pages workflow stamps every relative script, module and style URL with ?v=<build>, bare names, other sites, links, pictures and URLs that have a query stay, stamping twice changes nothing, and the real pages come out with no static import left unstamped; a copy with no stamps (app, Acode) says nothing, a page of the build that is out is fresh, an older page or a file of an older build is old; then the start page and the Last Man Standing start screen from an old build show Old files · reload beside the version, the game started straight into the galaxy (?galaxy) in its top bar, a tap loads the page again, and on the newest build nothing shows' },
