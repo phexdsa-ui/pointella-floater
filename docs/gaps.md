@@ -4,7 +4,7 @@ Leftovers to pick up later. Remove a line in the pull request that closes it.
 
 ## Open
 
-- Small updates (pages only, no install) and Settings › Packs with this project's own key (since 2026-12-28): not yet seen on a phone.
+- Small updates (pages only, no install) with this project's own key: the first one comes with the next change to the pages, not yet seen on a phone. Settings › Update and Settings › Packs work there (Phex, 2026-12-28).
 - Games › Dice opens the dice app, or without it the dice table's page in the browser; it was a screen inside the app before. *Choice made while building.*
 - `android/shell` is a copy of the main project's: `ReleaseCheck.REPO` and `WebSet.KEY` are the lines that differ.
 - Shared files are copies: `ui/brand.css`, `ui/brand.js`, `ui/fullscreen.js` (there `games/lms/fullscreen.js`), `ui/icons.js` (there `games/lms/icons.js`), `games/playfield.js`, `games/kit.js`, `src/core/` and the parts of `src/face/` the main project's characters use. A change goes in both.
