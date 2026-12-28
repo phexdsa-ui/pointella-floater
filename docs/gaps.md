@@ -4,9 +4,9 @@ Leftovers to pick up later. Remove a line in the pull request that closes it.
 
 ## Open
 
-- The signing key `WEB_SIGN_KEY` is not set here yet ([resources.md](resources.md), "The key"): no small updates and no list in Settings › Packs until it is. `ui/sign-key.html` makes one.
+- Small updates (pages only, no install) and Settings › Packs with this project's own key (since 2026-12-28): not yet seen on a phone.
 - Games › Dice opens the dice app, or without it the dice table's page in the browser; it was a screen inside the app before. *Choice made while building.*
-- `android/shell` is a copy of the main project's: `ReleaseCheck.REPO` is the one line that differs.
+- `android/shell` is a copy of the main project's: `ReleaseCheck.REPO` and `WebSet.KEY` are the lines that differ.
 - Shared files are copies: `ui/brand.css`, `ui/brand.js`, `ui/fullscreen.js` (there `games/lms/fullscreen.js`), `ui/icons.js` (there `games/lms/icons.js`), `games/playfield.js`, `games/kit.js`, `src/core/` and the parts of `src/face/` the main project's characters use. A change goes in both.
 - `ui/icons.js` still holds every icon of Last Man Standing; the start page needs about ten.
 - Some docs copied on 2026-12-28 still name pages of the main project (`docs/ui-patterns.md`, `docs/brand.md`, `docs/playfield.md`).
