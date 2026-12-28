@@ -10,9 +10,17 @@
 // "N checks, K FAILED"); exits 1 on a failure.
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createHash, createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gunzipSync } from 'node:zlib';
+import { APP_PAGES, checkWeb } from '../android/tools/check-web.mjs';
+import { BUNDLES } from '../android/tools/res-bundles.mjs';
+import { splitRes } from '../android/tools/split-res.mjs';
+import { nativeId, webSet } from '../android/tools/web-set.mjs';
+import { appKey, signFile } from '../android/tools/sign-sets.mjs';
 import { selfTest as affectedTest } from './affected.mjs';
 import { selfTest as sharesTest } from './shares.mjs';
 
@@ -139,6 +147,66 @@ if (tests) {
   const rd = (f) => readFileSync(join(ROOT, f), 'utf8');
   const two = twins({ gaps: rd('docs/gaps.md'), readme: rd('docs/README.md'), news: home?.NEWS });
   check('after a merge that kept both sides: no line in twice (gaps, docs list, news), none open under Solved', !two.length, two.join('\n'));
+}
+
+// ---- Android's XML: no "--" inside a comment, the APK build stops there (2026-12-25) ----
+export const xmlDashes = (text) => [...text.matchAll(/<!--([\s\S]*?)-->/g)].some((m) => m[1].includes('--'));
+{
+  const xml = execFileSync('git', ['ls-files', 'android/*.xml'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean), bad = xml.filter((f) => xmlDashes(readFileSync(join(ROOT, f), 'utf8')));
+  check(`Android's ${xml.length} XML files have no "--" in a comment`, xml.length > 5 && !bad.length, bad.join('\n'));
+  check('self-test: such a comment is caught', xmlDashes('<a/><!-- see --in-t -->') && !xmlDashes('<!-- a - b --><a/><!-- c -->'));
+}
+
+// ---- every page the app opens is there with all it loads ----
+{
+  const read = (f) => readFileSync(join(ROOT, f), 'utf8');
+  const files = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
+  const java = ['android/app/src/main'].flatMap(files).filter((f) => /\.(java|xml)$/.test(f)).map(read).join('\n');
+  const opened = [...java.matchAll(/(?:ROOT \+ "|name="dice_page"[^>]*>|assets\/web\/)([\w/-]+\.html)/g)].map((m) => m[1]);
+  const unknown = [...new Set(opened)].filter((p) => !APP_PAGES.includes(p));
+  check(`every page the app opens is one its files are checked for (${new Set(opened).size})`, opened.length >= 3 && !unknown.length, unknown.join('\n'));
+  const miss = checkWeb(ROOT, APP_PAGES).missing.filter((m) => !/^mediapipe\//.test(m.file)).map((m) => `${m.file} (wanted by ${m.by})`);
+  check('... with every file it loads', !miss.length, miss.join('\n'));
+}
+
+// ---- the apps' big files are taken out of the APK, each into a bundle (docs/resources.md) ----
+{
+  check('the app downloads its voice filter, face tracking and songs once', BUNDLES.app.map((b) => b.id).join() === 'voice-filter,face-tracking,songs');
+  const web = mkdtempSync(join(tmpdir(), 'res-')), put = (f, s) => { mkdirSync(dirname(join(web, f)), { recursive: true }); writeFileSync(join(web, f), s); };
+  try {
+    put('web/m/a/x.glb', 'X'); put('web/m/b/x.glb', 'X'); put('web/m/b/y.glb', 'YY'); put('web/page.js', '1');
+    const l = splitRes([{ id: 'models', title: 'T', files: ['m/*/*.glb'] }, { id: 'none', files: ['none/**'] }], join(web, 'web'), join(web, 'out'));
+    const x = createHash('sha256').update('X').digest('hex');
+    check('the build moves big files out under their hash and lists them', l.files['m/a/x.glb'].sha === x && l.files['m/b/y.glb'].size === 2 && l.files['m/b/x.glb'].bundle === 'models' && !l.bundles.none &&
+      !existsSync(join(web, 'web/m/a/x.glb')) && existsSync(join(web, 'web/page.js')) && readdirSync(join(web, 'out')).length === 2 && readFileSync(join(web, 'out', x), 'utf8') === 'X' &&
+      JSON.parse(readFileSync(join(web, 'web/res-list.json'), 'utf8')).files['m/b/x.glb'].sha === x);
+    let refused = false; try { splitRes([{ id: 'code', files: ['*.js'] }], join(web, 'web'), join(web, 'out')); } catch { refused = existsSync(join(web, 'web/page.js')); }
+    check('... and refuses scripts and pages', refused);
+  } finally { rmSync(web, { recursive: true, force: true }); }
+}
+
+// ---- an app's pages and scripts as one signed set (docs/resources.md, "Pages and scripts") ----
+{
+  const dir = mkdtempSync(join(tmpdir(), 'set-')), put = (f, s) => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), s); };
+  try {
+    put('web/page.html', 'P'); put('web/src/a.js', 'AA'); put('web/big.mp3', Buffer.alloc(1_000_001));
+    const l = webSet({ app: 'app', web: join(dir, 'web'), out: join(dir, 'out'), build: 7, tag: 'app', native: 'n' });
+    const bin = readFileSync(join(dir, 'out/web-app.bin')), mine = JSON.parse(readFileSync(join(dir, 'web/web-list.json'), 'utf8'));
+    check('a set holds the pages and scripts, big files stay in the APK', gunzipSync(bin).toString() === 'PAA' && l.files.map((f) => f.path).join() === 'big.mp3,page.html,src/a.js' &&
+      l.files[0].stay && mine.stay['big.mp3'] === l.files[0].sha && l.bundle.sha === createHash('sha256').update(bin).digest('hex') && !l.files.some((f) => f.path === 'web-list.json'));
+    put('android/app/src/main/A.java', '1'); put('android/shell/src/main/B.java', '1'); put('android/app/src/test/T.java', '1'); put('android/lms/C.java', '1');
+    const id = () => nativeId(join(dir, 'android'), 'app'), one = id();
+    put('android/app/src/test/T.java', '2'); put('android/app/build/x', '2'); put('android/lms/C.java', '2');
+    const same = id() === one; put('android/shell/src/main/B.java', '2');
+    check('a set fits only the same Android part (tests and other apps do not count)', same && id() !== one);
+    const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }), pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+    const file = join(dir, 'out/web-app.json');
+    signFile(file, pem, publicKey.export({ type: 'spki', format: 'der' }).toString('base64'));
+    let other = false; try { signFile(file, pem); } catch { other = true; }
+    check('a list is signed, and only with the key the apps know', verify('sha256', readFileSync(file), publicKey, Buffer.from(readFileSync(`${file}.sig`, 'utf8'), 'base64')) && other && createPublicKey({ key: Buffer.from(appKey(), 'base64'), type: 'spki', format: 'der' }).asymmetricKeyType === 'ec');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const silent = ['overlay.html'].filter((f) => !/\nwindow\.__started = true;[^\n]*\n(<\/script>\s*)?$/.test(readFileSync(join(ROOT, f), 'utf8')));
+  check('the pages the apps start on say so as their last line (else the app drops a new set)', !silent.length, silent.join('\n'));
 }
 
 // ---- a long test page runs in parts on GitHub (tests/parts.js, docs/testing.md): one that did not split would run whole in every part ----

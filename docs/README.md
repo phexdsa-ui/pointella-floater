@@ -12,6 +12,7 @@ Read the doc for the part you touch before changing it, and keep it true in the 
 | [playfield.md](playfield.md) | The dot-field ground under the mini-games. |
 | [start-page.md](start-page.md) | The start page. |
 | [fresh-files.md](fresh-files.md) | The site always loads one build's files. |
+| [resources.md](resources.md) | The app's big files (downloaded once), its small updates and their key. |
 | [app-updates.md](app-updates.md) | How the app updates itself. |
 | [testing.md](testing.md) | Where the test pages run. |
 | [gaps.md](gaps.md) | Open leftovers. |
