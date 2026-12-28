@@ -98,7 +98,7 @@ regular builds again once main has passed that number.
 
 ## The key
 
-This project needs its own: the main project's can't be read back. Until it is set, updates come as whole APKs and no pack list goes out ([gaps.md](gaps.md)).
+This project has its own since 2026-12-28: the main project's can't be read back. Apps from before it take one more whole APK, which brings the new key.
 
 `WEB_SIGN_KEY` (GitHub › Settings › Secrets and variables › Actions) is an EC
 P-256 private key in PEM form. `android/tools/sign-sets.mjs` signs the sets and

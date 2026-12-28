@@ -54,7 +54,7 @@ final class WebSet {
     private static final String TAG = "PointellaWebSet";
     static final String INFO = "web/web-list.json";
     /** The public half of the workflow's WEB_SIGN_KEY (android/tools/sign-sets.mjs). */
-    static final String KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+bVm8a4eeXTcmQIYMDUOZ+Mkgnhc6uMOo4lARgvmaqQppGhrwxhcv8hT4av9PraEkPGr3M6ciZX9s+x5RpIPrQ==";
+    static final String KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4sw/7DiWsJOgccbDnu37VEPcdYYdT0xuEbShLkzrgOr7uT7yaUy01PVnvsyzAevG0mooPpHvGohaCAmrttKFmQ==";
     static final int MAX_TRIES = 3;
     static final long MAX_LIST = 4 << 20, MAX_BUNDLE = 32 << 20, START_MS = 40_000, LOOK_MS = 1_000;
 
