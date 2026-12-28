@@ -19,8 +19,6 @@ export const FEATURED = [
     about: 'The dot face floats over your other apps. Tap, flick and hold it for the menu.',
     // GitHub release with the build from main (tag "app"; branch builds are
     // "preview-<branch>"). The card links the first that exists.
-    // Built in the main project until the app has moved here (docs/gaps.md).
-    repo: 'https://github.com/phexdsa-ui/pointella',
     releases: ['app'],
     asset: 'pointella.apk',
     card: 'thumbs/facetrack.jpg',

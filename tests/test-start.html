@@ -92,7 +92,7 @@ check('every picture is there', urls.length === pics.length && okPics.every(Bool
 
 section('the face');
 const apk = find('Floating face for Android');
-check('the floating app to download (from the main project until it has moved here), and the singer', /phexdsa-ui\/pointella\/releases\/download\/app\//.test(apk?.querySelector('.go a').getAttribute('href')) && /pointella\.apk$/.test(apk?.querySelector('.go a').getAttribute('href')) && opens(find('Sing along')) === 'tests/test-sing.html');
+check('the floating app to download, from this project, and the singer', /phexdsa-ui\/pointella-floater\/releases\/download\/app\//.test(apk?.querySelector('.go a').getAttribute('href')) && /pointella\.apk$/.test(apk?.querySelector('.go a').getAttribute('href')) && opens(find('Sing along')) === 'tests/test-sing.html');
 const cards = [...doc.querySelectorAll('#cards .card')];
 check('then the pages to play with the face', cards.length > 0, `${cards.length}`);
 { const none = await picturesLoad(cards); check('each with its picture', !none, none); }

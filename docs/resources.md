@@ -107,7 +107,8 @@ public half. The private key is nowhere else: not in the repo, not in a chat.
 
 - **No secret**: the build warns, publishes no sets and leaves the packs'
   release alone. The apps then update by APK.
-- **A new key**: `openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8
+- **A new key**: [ui/sign-key.html](../ui/sign-key.html) makes one on the phone: the secret half goes
+  from the clipboard into GitHub, the public half into `KEY`. By hand: `openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8
   -topk8 -nocrypt` makes one, `openssl pkey -pubout -outform DER | base64 -w0`
   prints the public half for `KEY`. Apps with the old key refuse the new sets and
   take the next APK, which brings the new key.
