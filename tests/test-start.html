@@ -1,0 +1,167 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="../test-errors.js"></script>
+<title>Pointella start page checks</title>
+<!--
+  The start page (index.html, docs/start-page.md) as a visitor sees it: a
+  line at the top says what Pointella is; Resources come first, then News as
+  cards with pictures, Games, Watch, the face and Tests, each with an icon
+  tab; every card has its picture; no note for authors (tests.js) shows;
+  the menu's ✕ ↗ › have names a screen reader says. The tests sit under
+  subject tabs. Then a tap on a Run:
+  its button says "Running…" and waits, the row shows "running", then
+  "passed" with the time. The results are put back as they were.
+-->
+<style>
+  html, body { margin: 0; background: #000; color: #cde; }
+  #out { margin: 0; padding: 8px; font: 11px monospace; white-space: pre-wrap; }
+  iframe { width: 800px; height: 600px; border: 1px solid #345; display: block; }
+</style>
+<pre id="out">running…</pre>
+<script type="module">
+import { createChecks, tap, until, wait, keepStorage } from './test-touch.js';
+import { NEWS, NEWS_SHOWN, FEATURED } from '../home.js';
+import { TESTS, GROUPS, TABS } from '../tests.js';
+
+const t = createChecks(document.getElementById('out'));
+const { check, section } = t;
+const restore = keepStorage();
+localStorage.removeItem('pointella-tests-tab'); // a first visit: no subject open
+const frame = document.createElement('iframe');
+frame.src = '../index.html';
+document.body.prepend(frame); // on screen: off-screen frames get no rAF
+await until(() => frame.contentDocument?.querySelectorAll('#lists li').length > 10, 15000);
+const doc = frame.contentDocument;
+const win = frame.contentWindow;
+// checkVisibility also sees inside a folded <details> (content-visibility), where rects stay.
+const shown = (el) => !!el && el.getClientRects().length > 0 && win.getComputedStyle(el).visibility !== 'hidden'
+  && (el.checkVisibility?.() ?? true);
+
+section('what Pointella is');
+const tagline = doc.getElementById('tagline');
+check('a line at the top says what Pointella is', shown(tagline) && /Pointella is a face made of dots/.test(tagline.textContent));
+const sections = [...doc.querySelectorAll('main > section')];
+check('then the face, News, Games, Tests, in that order', sections.map((x) => x.id).join() === 'visuals,news-section,games,tests', sections.map((x) => x.id).join());
+check('it comes before them', !!tagline && (tagline.compareDocumentPosition(sections[0]) & Node.DOCUMENT_POSITION_FOLLOWING) > 0);
+check('it is in Fredoka, with the name in Bungee',
+  /Fredoka/.test(win.getComputedStyle(tagline).fontFamily) && /Bungee/.test(win.getComputedStyle(tagline.querySelector('b')).fontFamily));
+
+section('the tabs');
+const tabs = [...doc.querySelectorAll('#tabs .pt-tab')];
+check('one for each section, with its word and a drawn icon', tabs.map((x) => x.dataset.section).join() === sections.map((x) => x.id).join()
+  && tabs.every((x) => shown(x.querySelector('span')) && x.querySelector('canvas.di')), tabs.map((x) => x.textContent.trim()).join());
+await tap(tabs[2], { win });
+check('a tap on Games goes there and lights it', await until(() => tabs[2].classList.contains('on') && Math.abs(doc.getElementById('games').getBoundingClientRect().top) < 120, 4000),
+  `${doc.getElementById('games').getBoundingClientRect().top}`);
+check('the bar of tabs stays on top', Math.abs(doc.getElementById('nav').getBoundingClientRect().top) < 1);
+
+const there = (u) => fetch(u, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
+const picturesLoad = async (cards) => {
+  for (const c of cards) c.querySelector('img').loading = 'eager';
+  await until(() => cards.every((c) => c.querySelector('img').complete), 8000);
+  return cards.filter((c) => !c.querySelector('img').naturalWidth).map((c) => c.querySelector('b').textContent).join(', ');
+};
+const nameOf = (c) => c.querySelector('b').textContent;
+
+section('news');
+const newsCards = [...doc.querySelectorAll('#newsCards .card')], older = [...doc.querySelectorAll('#news li')];
+check(`the newest ${NEWS_SHOWN} are cards, the rest wait behind "Older news"`, newsCards.length === NEWS_SHOWN && older.length === NEWS.length - NEWS_SHOWN && !older.some(shown), `${newsCards.length} ${older.length}`);
+check('the newest first, with its date', newsCards[0].textContent.includes(NEWS[0].title ?? NEWS[0].text) && !!newsCards[0].querySelector('time')?.dateTime);
+{ const bare = newsCards.filter((c) => !c.querySelector('img')).map(nameOf); check('every one has a picture', !bare.length, bare.join()); }
+{ const none = await picturesLoad(newsCards.filter((c) => c.querySelector('img'))); check('... that loads', !none, none); }
+const more = doc.getElementById('moreNews');
+await tap(more, { win });
+check('a tap on Older news shows the rest', older.every(shown) && /Hide/.test(more.textContent), more.textContent);
+await tap(more, { win });
+check('another tap folds it', !older.some(shown) && more.textContent.includes(`(${older.length})`), more.textContent);
+
+section('games');
+const features = [...doc.querySelectorAll('.feature')];
+const find = (n) => features.find((f) => nameOf(f) === n);
+const inGames = [...doc.querySelectorAll('#gameCards .feature')].map(nameOf).join();
+check('the mini-games', inGames === 'Mini games', inGames);
+const opens = (f) => f?.querySelector('.open').dataset.open, main = (f) => f?.querySelector('.go .main');
+const mini = find('Mini games');
+check('they open their hub, with a Play key', opens(mini) === 'games/index.html' && main(mini).textContent === 'Play' && main(mini).dataset.open === 'games/index.html');
+check('the page cards say what they are', features.filter((f) => f.dataset.kind !== 'apk').every((f) => !f.querySelector('.kind') || f.querySelector('.kind').textContent.trim()));
+const pics = features.map((f) => f.querySelector('.pic')).filter(Boolean);
+const urls = pics.map((p) => win.getComputedStyle(p).backgroundImage.match(/url\("?([^")]+)/)?.[1]).filter(Boolean);
+const okPics = await Promise.all(urls.map(there));
+check('every picture is there', urls.length === pics.length && okPics.every(Boolean), urls.filter((u, i) => !okPics[i]).join(', '));
+
+section('the face');
+const apk = find('Floating face for Android');
+check('the floating app to download (from the main project until it has moved here), and the singer', /phexdsa-ui\/pointella\/releases\/download\/app\//.test(apk?.querySelector('.go a').getAttribute('href')) && /pointella\.apk$/.test(apk?.querySelector('.go a').getAttribute('href')) && opens(find('Sing along')) === 'tests/test-sing.html');
+const cards = [...doc.querySelectorAll('#cards .card')];
+check('then the pages to play with the face', cards.length > 0, `${cards.length}`);
+{ const none = await picturesLoad(cards); check('each with its picture', !none, none); }
+
+section('no notes for authors');
+// The section intros, not a test's own about line (one is about tests.js).
+const intros = [...doc.querySelectorAll('main > section > p')].map((p) => p.innerText).join('\n');
+check('no section intro tells visitors to edit tests.js', intros.length > 0 && !/tests\.js|go at the top/.test(intros), intros);
+check('Tests says what Run does', /Run checks it out of sight/.test(doc.querySelector('#tests .sub').textContent));
+
+section('the tests under subject tabs');
+const rows = [...doc.querySelectorAll('#lists li')], subjects = [...doc.querySelectorAll('#testTabs .pt-tab')];
+check('a tab for every subject, with an icon', subjects.map((b) => b.dataset.tab).join() === TABS.map((x) => x.id).join() && subjects.every((b) => b.querySelector('canvas.di')), subjects.map((b) => b.textContent).join());
+check('on a first visit no list is open', !rows.some(shown));
+check('Run all stays in sight', shown(doc.getElementById('runAll')));
+check('every page is listed once', rows.length === TESTS.length && new Set(rows.map((r) => r.querySelector('a').dataset.open)).size === rows.length, `${rows.length} rows`);
+const inTab = (id) => TESTS.filter((x) => GROUPS.find((g) => g.id === x.group).tab === id).map((x) => x.file).sort().join();
+for (const b of subjects) {
+  await tap(b, { win });
+  const got = rows.filter(shown).map((r) => r.querySelector('a').dataset.open).sort().join();
+  check(`tap ${b.textContent}: it is lit and only its pages show`, b.classList.contains('on') && subjects.filter((x) => x.classList.contains('on')).length === 1 && got === inTab(b.dataset.tab), `${got.split(',').length} of ${inTab(b.dataset.tab).split(',').length}`);
+}
+check('the open one is remembered for next time', localStorage.getItem('pointella-tests-tab') === TABS.at(-1).id);
+await tap(subjects.at(-1), { win });
+check('a tap on the open tab folds it', !rows.some(shown));
+await tap(subjects[0], { win });
+const long = rows.filter(shown).map((r) => r.querySelector('.about')).sort((a, b) => b.textContent.length - a.textContent.length)[0];
+check('a long about shows two lines', !!long && long.getBoundingClientRect().height < 50, long && `${Math.round(long.getBoundingClientRect().height)} px`);
+await tap(long, { win });
+check('a tap on it shows the rest', long.getBoundingClientRect().height > 50, `${Math.round(long.getBoundingClientRect().height)} px`);
+
+section('names for the small symbols');
+for (const id of ['pageClose', 'pageAlone', 'handle']) {
+  const el = doc.getElementById(id);
+  check(`#${id} has a name: "${el?.getAttribute('aria-label')}"`, !!el?.getAttribute('aria-label'));
+}
+const runs = [...doc.querySelectorAll('#lists li button')];
+check('every Run button names its page', runs.length > 0 && runs.every((b) => /^Run .+/.test(b.getAttribute('aria-label') ?? '')),
+  runs.find((b) => !/^Run .+/.test(b.getAttribute('aria-label') ?? ''))?.outerHTML);
+
+section('a tap on Run');
+const file = 'tests/test-runner.html';
+const title = TESTS.find((x) => x.file === file).title;
+const li = [...doc.querySelectorAll('#lists li')].find((r) => r.querySelector('a').dataset.open === file);
+const button = li.querySelector('button');
+await tap(subjects.find((b) => b.dataset.tab === 'core'), { win });
+li.scrollIntoView({ block: 'center' });
+check(`the row's button is "Run ${title}"`, button.getAttribute('aria-label') === `Run ${title}`);
+await tap(button, { win });
+const running = await until(() => button.textContent === 'Running…' && button.disabled, 2000);
+check('the button says "Running…" and waits', running, button.textContent);
+check('the row shows "running"', li.querySelector('.result .state')?.textContent === 'running' && li.classList.contains('running'));
+const ended = await until(() => !button.disabled, 20000);
+check('then the button is Run again', ended && button.textContent === 'Run');
+const state = li.querySelector('.result .state');
+check('the row says "passed", in mint', state?.textContent === 'passed' && li.querySelector('.result').classList.contains('ok'),
+  li.querySelector('.result').textContent);
+check('with the time it ran', /\d{1,2}:\d{2}/.test(li.querySelector('.result').textContent), li.querySelector('.result').textContent);
+check('the result is read out when it changes', li.querySelector('.result').getAttribute('aria-live') === 'polite');
+
+section('a tap on a game card');
+await tap(mini.querySelector('.open'), { win });
+check('the hub opens inside the start page', !!await until(() => doc.getElementById('page')?.dataset.file === 'games/index.html', 3000) && doc.getElementById('pageTitle').textContent === 'Mini games', doc.getElementById('pageTitle').textContent);
+// Not ✕: it steps back in history, and in a test frame that can leave the test page itself.
+win.location.hash = 'top';
+await until(() => !doc.getElementById('page'), 3000);
+
+frame.remove();
+restore();
+await wait(0);
+t.done();
+</script>

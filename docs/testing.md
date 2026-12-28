@@ -1,0 +1,49 @@
+# Tests: where they run
+
+How to write a test page is in [CLAUDE.md](../CLAUDE.md) ("Tests are a must"). This is how the pages run.
+
+## On GitHub
+
+`.github/workflows/browser-tests.yml` runs the pages in headless Chromium:
+
+- **A pull request** runs the pages its changed files reach. A change to the runner or its workflow runs every page.
+- **Every night** at 01:17 UTC every page runs on `main`, so a failure nobody touched shows by morning. A red night is
+  fixed or written into [gaps.md](gaps.md) before the next release.
+- **By hand**: Actions, "Browser tests", Run workflow (the whole suite on any branch), for example before a release.
+
+The pages are shared out over up to 16 machines (`tests/shares.mjs`), about eight minutes of pages each, by how long each page really takes
+there (`tests/times.json`, seconds). They were shared out by their limits until 2026-12-28: one machine then worked an hour and another was
+done in twelve minutes. Sixteen, because GitHub gives the account 20 jobs at once for all pull requests together. *Choices made while building.*
+The check to wait for is **Browser tests**, which is green only when
+every share is. The list of failed pages and their lines is on the run's summary page.
+
+A page that fails runs once more, alone, at the end of its share. When it passes then, it counts as *flaky*: the check
+stays green and the summary names it. One that is flaky often gets a line in gaps.md and a fix.
+
+### Long pages
+
+A page of more than about five minutes makes everybody wait for it. It runs there in parts, side by side: `parts: 3` in its `tests.js` entry, and
+in the page `if (mine(1)) { ... }` round each block of checks that needs nothing from the other blocks, or `share(list)` for a list to go
+through (`tests/parts.js`). Opened without `?part=1/3`, on the phone or a computer, it runs whole.
+
+The times: a new page counts a third of its limit until it has one. Now and then, and after splitting a page, put them in from the job logs of
+a run of every page: `node tests/shares.mjs --times <log> ...`.
+
+### Which pages
+
+`tests/affected.mjs` picks the pages: it follows the quoted file paths in each test page, and in the files those name.
+The start page's lists and the games hub's (`games/list.js`) only link to pages, so those are not followed.
+It would rather run a page too many. Try it: `echo games/kit.js | node tests/affected.mjs`; `--self-test` checks it.
+A file loaded by a path put together at run time from parts it can't see is missed; the night run covers those.
+
+The machines have no graphics card, so every page gets three times its limit (`SLOW`), and they are no phone: speed, touch feel, sound and everything Android stay for a phone.
+
+## On a computer
+
+`PW_MODULES=<folder>/node_modules node tests/run-all.mjs [pages at once] [part of a name]`; the setup and the options
+(`SHOW_OUT`, `PAGES`, `SHARD`, `RERUN`, `SLOW`) are at the top of the file. It serves the repo on `http://localhost:<port>/`,
+because audio worklets need a real server on a secure address.
+
+## On the phone
+
+**Run all** on the start page runs the test pages one after another.

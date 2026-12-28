@@ -1,0 +1,268 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="../test-errors.js"></script>
+<title>Pointella brand test</title>
+<!--
+  The brand design (docs/brand.md): ui/brand.css and ui/brand.js must hold
+  the same values; text colours pass contrast on every night surface; the
+  fonts load; the shared .pt-* pieces come out round, big enough to tap and
+  lit the way the guide says (on = dot blue + glow, primary pill, dotted
+  divider and grip, the face's paper bubble). Then the restyled places:
+  the speech bubble, the start page in a frame (fonts, ground, pills,
+  dot timeline, a tapped menu tab), and overlay.html's link to brand.css. Below the log the pieces are
+  shown, to look at; they are removed again when the run ends unless ?keep.
+-->
+<style>
+  html, body { margin: 0; background: #000; color: #cde; }
+  #out { margin: 0; padding: 8px; font: 11px monospace; white-space: pre-wrap; }
+  #show { padding: 16px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: var(--night-900, #000); }
+</style>
+<pre id="out">running…</pre>
+<div id="show"></div>
+<script type="module">
+import { createChecks, tap, wait, until, openOverlay, keepStorage } from './test-touch.js';
+import { createKit } from '../games/kit.js';
+import { createSpeechBubble } from '../ui/speech-bubble.js';
+import { BRAND, MOODS, addBrandStyle, contrast } from '../ui/brand.js';
+
+const t = createChecks(document.getElementById('out'));
+const { check, section } = t;
+const show = document.getElementById('show');
+const keep = new URLSearchParams(location.search).has('keep');
+const links = () => [...document.querySelectorAll('link[rel="stylesheet"]')].filter((l) => /\/ui\/brand\.css(\?v=\d+)?$/.test(l.href));
+
+section('stylesheet');
+await addBrandStyle();
+await addBrandStyle();
+check('addBrandStyle links ui/brand.css once, however often it is called', links().length === 1, `${links().length} links`);
+const root = getComputedStyle(document.documentElement);
+const cssVar = (name) => root.getPropertyValue(`--${name}`).trim().toLowerCase();
+
+section('brand.css and brand.js agree');
+let same = 0;
+for (const [name, value] of Object.entries(BRAND.color)) {
+  if (cssVar(name) === value.toLowerCase()) same++;
+  else check(`--${name} in brand.css is ${value} as in brand.js`, false, cssVar(name) || 'missing');
+}
+check(`all ${Object.keys(BRAND.color).length} colours match`, same === Object.keys(BRAND.color).length, `${same} match`);
+check('seven mood dots', MOODS.length === 7 && MOODS.every(Boolean));
+check('radii match', ['sm', 'md', 'lg'].every((k) => cssVar(`radius-${k}`) === `${BRAND.radius[k]}px`));
+check('spacing matches', [1, 2, 3, 4, 6, 8].every((n, i) => cssVar(`space-${n}`) === `${BRAND.space[i]}px`));
+check('the games gradient matches', cssVar('game-gradient').replace(/\s/g, '') === BRAND.gameGradient.toLowerCase().replace(/\s/g, ''));
+check('the games fill matches', cssVar('game-fill').replace(/\s/g, '') === BRAND.gameFill.toLowerCase().replace(/\s/g, ''));
+// Dark text on the fill: every colour stop reads, and it ends warm, not periwinkle.
+const stops = BRAND.gameFill.match(/#[0-9a-f]{6}/gi);
+check('the fill has no periwinkle end', !stops.includes(BRAND.color['mood-peri']) && stops.at(-1) === BRAND.color['mood-rose'], stops.join(' '));
+check('dark text reads on every stop of the fill (5.5:1 or more)', stops.every((s) => contrast('#1a0f2e', s) >= 5.5),
+  stops.map((s) => contrast('#1a0f2e', s).toFixed(1)).join(' '));
+
+section('contrast');
+const c = BRAND.color;
+for (const ground of ['night-900', 'night-800', 'night-700', 'night-600']) {
+  for (const text of ['ink', 'ink-muted', 'dot-soft']) {
+    const r = contrast(c[text], c[ground]);
+    check(`${text} on ${ground} at least 4.5:1`, r >= 4.5, r.toFixed(2));
+  }
+}
+const pairs = [['on-dot', 'dot', 4.5], ['paper-ink', 'paper', 4.5], ['dot', 'night-800', 4.5], ['bad', 'night-800', 4.5],
+  ['rim-strong', 'night-800', 3], ['rim-strong', 'night-600', 3]];
+for (const [a, b, min] of pairs) {
+  const r = contrast(c[a], c[b]);
+  check(`${a} on ${b} at least ${min}:1`, r >= min, r.toFixed(2));
+}
+check('contrast() of black on white is 21', Math.abs(contrast('#000000', '#ffffff') - 21) < 0.01);
+
+section('fonts');
+const fredoka = await document.fonts.load('16px Fredoka');
+const bungee = await document.fonts.load('16px Bungee');
+check('Fredoka loads from media/fonts', fredoka.length > 0);
+check('Bungee loads from media/fonts', bungee.length > 0);
+
+section('pieces');
+const add = (html) => { const box = document.createElement('div'); box.innerHTML = html.trim(); const el = box.firstElementChild; show.append(el); return el; };
+const st = (el, pseudo) => getComputedStyle(el, pseudo);
+const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+const round = (el) => { const r = el.getBoundingClientRect(); return Math.abs(r.width - r.height) < 1 && parseFloat(st(el).borderTopLeftRadius) >= r.height / 2; };
+
+const disc = add('<button class="pt-disc">🎤</button>');
+const big = add('<button class="pt-disc big">🧠<small>Memory</small></button>');
+const small = add('<button class="pt-disc sm">✕</button>');
+check('a disc is round, 56 px', round(disc) && disc.getBoundingClientRect().width === BRAND.size.disc);
+check('a ring item disc is 96 px', big.getBoundingClientRect().width === BRAND.size.discBig && round(big));
+check('a small disc is still 40 px to tap', small.getBoundingClientRect().width === BRAND.size.discSmall && round(small));
+check('a disc has the strong rim and the control fill', st(disc).borderTopColor === rgb(c['rim-strong']) && st(disc).backgroundColor === rgb(c['night-600']));
+check('a disc that is off does not glow', st(disc).boxShadow === 'none');
+// What the person sees when a page turns a disc on with a tap.
+disc.addEventListener('click', () => disc.classList.toggle('on'));
+await tap(disc);
+await wait(250);
+check('tapped on, the disc fills with the face\'s blue', st(disc).backgroundColor === rgb(c.dot));
+check('and glows', st(disc).boxShadow.includes('rgba(64, 140, 255'));
+check('text in a disc is Fredoka', st(disc).fontFamily.includes('Fredoka') || st(big.querySelector('small')).fontFamily.includes('Fredoka'));
+
+const primary = add('<button class="pt-btn primary">Save recipe</button>');
+const quiet = add('<button class="pt-btn">Not now</button>');
+const game = add('<button class="pt-btn game">PLAY</button>');
+check('a button is a pill, 44 px high', primary.getBoundingClientRect().height === BRAND.size.pill && parseFloat(st(primary).borderTopLeftRadius) >= 22);
+check('primary is dot blue with on-dot text', st(primary).backgroundColor === rgb(c.dot) && st(primary).color === rgb(c['on-dot']));
+check('quiet is clear with a strong rim', st(quiet).backgroundColor === 'rgba(0, 0, 0, 0)' && st(quiet).borderTopColor === rgb(c['rim-strong']));
+check('the game button is 52 px, in Bungee, on the gradient', game.getBoundingClientRect().height === BRAND.size.pillGame
+  && st(game).fontFamily.includes('Bungee') && st(game).backgroundImage.startsWith('linear-gradient'));
+check('... the fill, bright to its end (no periwinkle)', !/123, 140, 255/.test(st(game).backgroundImage) && /255, 79, 163\)\)$/.test(st(game).backgroundImage.replace(/\s+/g, ' ').replace(/, /g, ', ')), st(game).backgroundImage);
+
+const sw = add('<span class="pt-switch"></span>');
+const dotLeft = () => parseFloat(st(sw, '::after').left);
+const offLeft = dotLeft();
+sw.classList.add('on');
+await wait(250);
+check('a switch turned on moves its dot to the right and fills blue', dotLeft() > offLeft && st(sw).backgroundColor === rgb(c.dot));
+
+const toast = add('<span class="pt-toast"><i class="pt-mood" style="color:var(--mood-mint)"></i>Recipe saved</span>');
+check('a toast is a night pill', parseFloat(st(toast).borderTopLeftRadius) >= toast.getBoundingClientRect().height / 2);
+check('its mood dot takes the mood colour', st(toast.firstElementChild).backgroundColor === rgb(c['mood-mint']));
+
+const pill = add('<div class="pt-pill"><span class="pt-grip"></span><span class="pt-count">2</span><button class="pt-disc sm on">📍</button><button class="pt-disc sm">✕</button></div>');
+check('the teach pill count is in Bungee', st(pill.querySelector('.pt-count')).fontFamily.includes('Bungee'));
+check('the teach pill grip is made of dots', st(pill.querySelector('.pt-grip')).backgroundImage.includes('radial-gradient'));
+check('the teach pill is no taller than a small disc and its rim', pill.getBoundingClientRect().height <= BRAND.size.discSmall + 16);
+
+const bubble = add('<div class="pt-bubble"><b>A new Pointella is out</b></div>');
+check('the speech bubble is paper with an ink outline', st(bubble).backgroundColor === rgb(c.paper) && st(bubble).borderTopColor === rgb(c['paper-ink']));
+check('the bubble has its tail', st(bubble, '::after').content !== 'none');
+
+const panel = add('<div class="pt-panel"><h3>Show me the switch</h3><p>Tap each spot.</p><div class="pt-dotline"></div></div>');
+check('a panel has the big radius', parseFloat(st(panel).borderTopLeftRadius) === BRAND.radius.lg);
+check('the panel title is Fredoka 600', st(panel.querySelector('h3')).fontFamily.includes('Fredoka') && st(panel.querySelector('h3')).fontWeight === '600');
+check('the divider is a row of dots, not a line', st(panel.querySelector('.pt-dotline')).backgroundImage.includes('radial-gradient')
+  && st(panel.querySelector('.pt-dotline')).borderTopStyle === 'none');
+
+const row = add('<div class="pt-row"><span>🫧</span><div class="txt"><b>Float over apps</b><span>On top of games</span></div><span class="pt-switch on"></span></div>');
+check('a Setup row sits on night-700 with the medium radius', st(row).backgroundColor === rgb(c['night-700']) && parseFloat(st(row).borderTopLeftRadius) === BRAND.radius.md);
+check('its second line is ink-muted', st(row.querySelector('.txt span')).color === rgb(c['ink-muted']));
+
+section('the face\'s speech bubble');
+const sb = createSpeechBubble({ anchor: () => ({ x: 120, y: 200 }) });
+sb.say(['Now singing ', { text: 'Rain', href: 'https://example.com' }], { ms: 0 });
+await wait(300);
+check('the bubble speaks in Fredoka', st(sb.el).fontFamily.includes('Fredoka'));
+check('... on paper with an ink outline', st(sb.el).backgroundColor === rgb(c.paper) && st(sb.el).borderTopColor === rgb(c['paper-ink']));
+sb.dispose?.();
+sb.el.remove();
+
+section('the start page');
+const frame = document.createElement('iframe');
+frame.style.cssText = 'width:420px;height:800px;border:0';
+frame.src = '../index.html';
+show.append(frame);
+const home = await until(() => {
+  const d = frame.contentDocument;
+  return d?.readyState === 'complete' && d.getElementById('runAll') && d.querySelector('#lists li') ? d : null;
+}, 15000);
+check('the start page opens', !!home);
+if (home) {
+  const w = frame.contentWindow;
+  const hs = (el, pseudo) => w.getComputedStyle(el, pseudo);
+  await w.document.fonts.ready;
+  check('it links ui/brand.css', !!home.querySelector('link[href^="ui/brand.css"]'));
+  check('its ground is night-900', hs(home.body).backgroundColor === rgb(c['night-900']));
+  check('its text is Fredoka in ink', hs(home.body).fontFamily.includes('Fredoka') && hs(home.body).color === rgb(c.ink));
+  check('the name on top is Bungee', hs(home.querySelector('#head .brand span')).fontFamily.includes('Bungee'));
+  check('section heads are Bungee tags in dot-soft', [...home.querySelectorAll('main h2')].every((h) => hs(h).fontFamily.includes('Bungee') && hs(h).color === rgb(c['dot-soft'])));
+  const run = home.getElementById('runAll');
+  check('Run all is a main key: lit in the dot blue', hs(run).backgroundImage.includes(rgb(c.dot)) && home.querySelectorAll('button.main').length === 1, hs(run).backgroundImage);
+  const buttons = [...home.querySelectorAll('main button')].filter((b) => b.offsetParent);
+  check('every button is a tab or a key at least 40 px high', buttons.length > 0 && buttons.every((b) => b.matches('.pt-tab, .pt-key') && b.getBoundingClientRect().height >= 40), `${buttons.length} buttons`);
+  check('test rows are night-700 cards, not ruled lines', [...home.querySelectorAll('#lists li')].every((li) => hs(li).backgroundColor === rgb(c['night-700']) && hs(li).borderBottomStyle === 'none'));
+  check('the news timeline is a column of dots', hs(home.getElementById('news')).backgroundImage.includes('radial-gradient') && hs(home.getElementById('news')).borderLeftStyle === 'none');
+  const feature = home.querySelector('.feature');
+  if (feature) check('featured cards have the big radius', parseFloat(hs(feature).borderTopLeftRadius) === BRAND.radius.lg);
+  const card = home.querySelector('.card');
+  if (card) check('tiles and news cards have the medium radius', parseFloat(hs(card).borderTopLeftRadius) === BRAND.radius.md);
+  // What the person does: taps News; the tab it lands on lights up.
+  const tab = home.querySelector('#tabs a[data-section="news-section"]');
+  frame.scrollIntoView(); // on screen: an off-screen frame gets no IntersectionObserver updates
+  await tap(tab, { win: w });
+  const lit = await until(() => home.querySelector('#tabs a.on[data-section="news-section"]'), 3000);
+  check('the tapped News tab lights up, taller, with its row of dots', !!lit && hs(lit, '::before').backgroundImage.includes('radial-gradient')
+    && lit.getBoundingClientRect().height > home.querySelector('#tabs a:not(.on)').getBoundingClientRect().height);
+}
+
+section('the floater');
+const restoreStorage = keepStorage();
+const fl = await openOverlay({ parent: show });
+const fw = fl.contentWindow, fd = fl.contentDocument;
+const fs = (el, pseudo) => fw.getComputedStyle(el, pseudo);
+// What the person does: holds the face; the ring opens.
+await tap(fd.getElementById('c'), { win: fw, hold: 800 });
+await until(() => fd.documentElement.classList.contains('open'), 3000);
+await wait(700);
+const discs = [...fd.querySelectorAll('#menu button')];
+check('holding the face opens the ring', discs.length > 4 && fd.documentElement.classList.contains('open'));
+const d0 = discs.find((b) => !b.classList.contains('lit')) ?? discs[0];
+check('ring discs are night-600 glass with a soft thin rim', fs(d0).backgroundColor === 'rgba(27, 38, 71, 0.88)'
+  && fs(d0).borderTopWidth === '1px' && fs(d0).boxShadow.includes('rgba(64, 140, 255, 0.18)'), `${fs(d0).backgroundColor} ${fs(d0).borderTopWidth}`);
+check('ring labels are Fredoka in ink', fs(d0).fontFamily.includes('Fredoka') && fs(d0).color === rgb(c.ink));
+d0.classList.add('lit');
+check('a lit disc is the face\'s blue and glows', fs(d0).backgroundColor === rgb(c.dot) && fs(d0).color === rgb(c['on-dot']) && fs(d0).boxShadow.includes('rgba(64, 140, 255, 0.45)'));
+d0.classList.remove('lit');
+const peek = fd.getElementById('peek');
+if (peek) check('the message peek is a night panel, no chat-app purple', fs(peek).backgroundColor === 'rgba(10, 14, 31, 0.94)' && fs(peek).borderTopColor === rgb(c.rim) && fs(peek).fontFamily.includes('Fredoka'));
+const qrow = fd.createElement('button');
+qrow.className = 'qrow';
+qrow.innerHTML = '<b>🔁</b><span>Switch</span>';
+fd.getElementById('qlist')?.append(qrow);
+check('a quick list row is a pill in Fredoka', parseFloat(fs(qrow).borderTopLeftRadius) >= 22 && fs(qrow).fontFamily.includes('Fredoka'));
+check('... its icon sits in a small disc', fs(qrow.querySelector('b')).borderTopLeftRadius === '50%' && fs(qrow.querySelector('b')).backgroundColor === rgb(c['night-600']));
+qrow.remove();
+fl.remove();
+restoreStorage();
+
+section('the mini-games');
+{
+  const face = document.createElement('div');
+  document.body.append(face);
+  const kit = createKit({ host: document.body, face, name: 'zz-brand' });
+  const hud = kit.hud({ icon: '🌠', title: 'Catch', stats: [['score', 'Score']], buttons: [['✕', () => {}]] });
+  const bar = document.querySelector('.dfg-bar');
+  check('the game bar is night glass with round bottom corners', st(bar).backgroundColor === 'rgba(10, 14, 31, 0.94)' && parseFloat(st(bar).borderBottomLeftRadius) === 24);
+  check('its underline is a row of dots', st(bar, '::after').backgroundImage.includes('radial-gradient'));
+  check('the title keeps the games gradient', st(bar.querySelector('.dfg-grad')).backgroundImage.startsWith('linear-gradient'));
+  const hb = bar.querySelector('.dfg-btn');
+  check('its buttons are the brand\'s small discs', hb.getBoundingClientRect().width === 40 && st(hb).backgroundColor === rgb(c['night-600']) && st(hb).borderTopColor === rgb(c['rim-strong']));
+  kit.record(120, 'you');
+  let left = 0;
+  kit.screen({ title: 'Catch', onPlay: () => {}, onExit: () => left++ });
+  const scr = document.querySelector('.dfg-screen');
+  check('the start screen is Pointella night with a dot field', st(scr).backgroundImage.includes('radial-gradient') && !st(scr).backgroundImage.includes('42, 22, 80'));
+  check('the leaderboard is a night-700 card', st(scr.querySelector('.dfg-board')).backgroundColor === rgb(c['night-700']));
+  const me = scr.querySelector('.dfg-row.me');
+  if (me) check('your own row is a rose pill', parseFloat(st(me).borderTopLeftRadius) >= 12 && st(me).boxShadow.includes('255, 79, 163'));
+  const play = scr.querySelector('.dfg-play');
+  check('the start screen\'s Play pill is bright to its end, no periwinkle under its text', !!play
+    && !/123, 140, 255/.test(st(play).backgroundImage) && /255, 79, 163\)\)$/.test(st(play).backgroundImage), play && st(play).backgroundImage);
+  const quit = scr.querySelector('.dfg-quit');
+  check('✕ is a 56 px disc', quit.offsetWidth === 56 && st(quit).backgroundColor === rgb(c['night-600']), `${quit.offsetWidth} ${st(quit).backgroundColor}`);
+  await tap(quit);
+  await wait(200);
+  check('tapping ✕ leaves the game', left === 1);
+  kit.stop();
+  face.remove();
+  localStorage.removeItem('dotface:board:zz-brand');
+  localStorage.removeItem('dotface:best:zz-brand');
+}
+
+section('the floater page');
+const overlay = await (await fetch('../overlay.html')).text();
+check('overlay.html links ui/brand.css (fonts and tokens for its bubbles)', /href="ui\/brand\.css(\?v=\d+)?"/.test(overlay));
+// the bubble's look is shared with the standalone apps (ui/update-bubble.css)
+const bubbleCss = await (await fetch('../ui/update-bubble.css')).text();
+check('its update bubble speaks in the brand font (ui/update-bubble.css, linked)', /href="ui\/update-bubble\.css(\?v=\d+)?"/.test(overlay) && /\.ub \{[^}]*var\(--font-text/.test(bubbleCss));
+
+
+const failed = t.done();
+if (!keep) {
+  show.remove();
+  links().forEach((l) => l.remove());
+}
+</script>
