@@ -7,7 +7,7 @@ Leftovers to pick up later. Remove a line in the pull request that closes it.
 - Small updates (pages only, no install) with this project's own key: the first one comes with the next change to the pages, not yet seen on a phone. Settings › Update and Settings › Packs work there (Phex, 2026-12-28).
 - Games › Dice opens the dice app, or without it the dice table's page in the browser; it was a screen inside the app before. *Choice made while building.*
 - `android/shell` is a copy of the main project's: `ReleaseCheck.REPO` and `WebSet.KEY` are the lines that differ.
-- Shared files are copies: `ui/brand.css`, `ui/brand.js`, `ui/fullscreen.js` (there `games/lms/fullscreen.js`), `ui/icons.js` (there `games/lms/icons.js`), `games/playfield.js`, `games/kit.js`, `src/core/` and the parts of `src/face/` the main project's characters use. A change goes in both.
+- Shared files are copies: `ui/brand.css`, `ui/brand.js`, `ui/fullscreen.js` (there `games/lms/fullscreen.js`), `ui/icons.js` (there `games/lms/icons.js`), `games/playfield.js`, `games/kit.js`, `tools/names.mjs` with its test, hooks and workflow, `src/core/` and the parts of `src/face/` the main project's characters use. A change goes in both.
 - `ui/icons.js` still holds every icon of Last Man Standing; the start page needs about ten.
 - Some docs copied on 2026-12-28 still name pages of the main project (`docs/ui-patterns.md`, `docs/brand.md`, `docs/playfield.md`).
 - The singer's Library over other apps ([rings.md](rings.md), "Where rings are used"): not tried on a phone: the keyboard

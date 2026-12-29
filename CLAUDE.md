@@ -25,6 +25,7 @@ never overlap (Phex: "overlaps like those are a nogo"). Every page has a full sc
 ## Conventions
 
 - Only "Phex" may appear as a name in files, commits, branches and pull requests: no other name, no local home path.
+  In every clone once: `node tools/names.mjs setup` turns on the check before each commit; GitHub checks too ([docs/names.md](docs/names.md)).
 - Never name other companies' games, apps or brands in samples and screenshots.
 - Pull requests: Phex's standing word is "just merge them when they are done": finished and green may be merged.
 - `tests.js`, `home.js`, `docs/gaps.md`, `docs/README.md` merge by keeping both sides; run `node tests/check-lists.mjs` after.
