@@ -15,6 +15,7 @@ Read the doc for the part you touch before changing it, and keep it true in the 
 | [resources.md](resources.md) | The app's big files (downloaded once), its small updates and their key. |
 | [app-updates.md](app-updates.md) | How the app updates itself. |
 | [testing.md](testing.md) | Where the test pages run. |
+| [names.md](names.md) | Real names stay out of the repo: the check before each commit and on GitHub. |
 | [gaps.md](gaps.md) | Open leftovers. |
 
 [app/](app/) has how-tos for the Android features (Discord, the event helper, the account switcher).

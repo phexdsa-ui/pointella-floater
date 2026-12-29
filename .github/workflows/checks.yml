@@ -20,3 +20,5 @@ jobs:
           node-version: '22'
       - name: Scripts parse, lists well formed
         run: node tests/check-lists.mjs --self-test
+      - name: The name check itself
+        run: node tests/names-test.mjs
